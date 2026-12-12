@@ -1,0 +1,41 @@
+{
+  "name": "tokenwrapped",
+  "version": "1.0.0",
+  "description": "A year in review for your AI coding usage, built from local Claude Code and Codex logs. No network, no dependencies.",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "tokens",
+    "usage",
+    "wrapped",
+    "year-in-review",
+    "cli"
+  ],
+  "homepage": "https://github.com/Sconeyz/tokenwrapped#readme",
+  "bugs": {
+    "url": "https://github.com/Sconeyz/tokenwrapped/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sconeyz/tokenwrapped.git"
+  },
+  "license": "MIT",
+  "author": "Sconeyz",
+  "type": "module",
+  "bin": {
+    "tokenwrapped": "tokenwrapped.mjs"
+  },
+  "files": [
+    "tokenwrapped.mjs",
+    "template/wrapped.html",
+    "fonts/*.woff2",
+    "fonts/OFL.txt",
+    "fonts/SOURCES.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

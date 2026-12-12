@@ -1,0 +1,22 @@
+# Dependencies (there should be none, but just in case)
+node_modules/
+
+# Generated output. These hold real usage numbers and must never be committed.
+tokenwrapped/
+wrapped*.json
+wrapped*.html
+!template/wrapped.html
+*.png
+!docs/*.png
+
+# Scratch / test output
+.scratch/
+test/.out/
+.claude/
+.DS_Store
+
+# Private planning docs: they contain a real first name and personal usage details.
+# Kept on disk, never committed (the public repo must not reveal who Sconeyz is).
+PLAN.md
+REPORT-*.md
+LAUNCH.md

@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>tokenwrapped: a year in AI</title>
+<style>
+/*__FONTS__*/
+
+/* ---------- Palettes ----------
+   The page is a receipt slip lying on a desk. Two surfaces, each in two modes:
+     desk - the page around the slip (and the share card's background)
+     slip - the receipt paper
+   Every element takes its colors from the nearest [data-surface]. The JS sets
+   data-surface="<surface>-<mode>" so there is never any ambiguity between modes.
+   Teal (--heat-*, --accent) is for data only; amber (--amber) is one highlight per
+   slide, for graphics and large text only, never small text.
+   test/contrast.test.mjs reads these blocks and checks every pair. */
+[data-surface="desk-light"] {
+  --bg: #E8E4DA; --text: #161513; --muted: #57544C; --rule: #CFCABD; --line: #7A766C;
+  --focus: #161513; color-scheme: light;
+}
+[data-surface="slip-light"] {
+  --bg: #FBF9F3; --text: #171614; --muted: #5C5A53; --rule: #CFC9BB; --line: #8E8A80;
+  --heat-0: #ECE8DE; --heat-1: #4A948A; --heat-2: #2C7A70; --heat-3: #17635A; --heat-4: #0B4740;
+  --accent: #1F7A70; --amber: #B26A00; --focus: #171614; color-scheme: light;
+}
+[data-surface="desk-dark"] {
+  --bg: #0B0B0B; --text: #E9E6DE; --muted: #9E9B93; --rule: #2A2A28; --line: #6E6B64;
+  --focus: #E9E6DE; color-scheme: dark;
+}
+[data-surface="slip-dark"] {
+  --bg: #1A1A19; --text: #ECE9E1; --muted: #A3A097; --rule: #3A3936; --line: #77746C;
+  --heat-0: #2A2A28; --heat-1: #2F7D72; --heat-2: #3A9C8F; --heat-3: #5CC2B3; --heat-4: #9BE3D7;
+  --accent: #4DB3A5; --amber: #E39A33; --focus: #ECE9E1; color-scheme: dark;
+}
+
+/* ---------- Base ----------
+   Plex Mono for everything printed on the receipt; Plex Sans SemiBold only for the
+   big numbers (.hero). */
+* { box-sizing: border-box; }
+/* Headings take their look from their class; the tags are there for screen readers. */
+h1, h2, h3 { font-size: inherit; font-weight: inherit; margin: 0; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.mono, .lv { font-variant-numeric: tabular-nums; }
+button {
+  font: inherit; font-size: 14px; color: var(--text); background: transparent;
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 38px; cursor: pointer;
+}
+button:hover { border-color: var(--text); }
+button:disabled { color: var(--muted); border-color: var(--rule); cursor: default; }
+a { color: var(--text); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+.bar, .nav {
+  position: fixed; left: 0; right: 0; z-index: 2;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px clamp(14px, 3.5vw, 36px);
+  background: var(--bg); color: var(--text);
+}
+.bar { top: 0; }
+.nav { bottom: 0; justify-content: space-between; }
+.progress { flex: 1; display: flex; gap: 3px; min-width: 24px; }
+.progress span { flex: 1; height: 2px; background: var(--rule); }
+.progress span.done { background: var(--text); }
+.count { font-size: 14px; color: var(--muted); }
+
+/* ---------- Slides ---------- */
+#stage { position: fixed; inset: 0; touch-action: pan-y; }
+.slide {
+  position: absolute; inset: 0; overflow-y: auto;
+  padding: 76px clamp(18px, 5vw, 64px) 84px;
+  display: flex; flex-direction: column;
+  opacity: 0; visibility: hidden;
+  transition: opacity 320ms ease, visibility 0s linear 320ms;
+}
+.slide.active { opacity: 1; visibility: visible; transition: opacity 320ms ease; }
+
+/* The slip. margin:auto centers it both ways and still lets a tall slip scroll from its top. */
+.slip {
+  position: relative; margin: auto; width: 100%; max-width: 500px;
+  background: var(--bg); color: var(--text);
+  padding: 30px clamp(18px, 5vw, 34px) 30px;
+}
+.slip.wide { max-width: 640px; }
+.slip .edge { position: absolute; left: 0; width: 100%; height: 10px; display: block; }
+.slip .edge.top { top: -9px; }
+.slip .edge.bottom { bottom: -9px; transform: scaleY(-1); }
+.slip .edge polygon { fill: var(--bg); }
+.rhead { text-align: center; font-weight: 500; letter-spacing: 0.18em; font-size: 13px; margin: 0; }
+.rsub { text-align: center; color: var(--muted); font-size: 12px; margin: 4px 0 0; letter-spacing: 0.06em; }
+.up { text-transform: uppercase; }
+.dash { border: 0; border-top: 1px dashed var(--line); margin: 18px 0; }
+.eyebrow { text-align: center; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+.hero {
+  text-align: center; margin: 0; white-space: nowrap; font-size: 96px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif; font-weight: 600;
+  font-variant-numeric: tabular-nums; line-height: 0.95; letter-spacing: -0.035em;
+}
+.hero.word { white-space: normal; overflow-wrap: anywhere; letter-spacing: -0.025em; line-height: 1.02; }
+.hero-unit { text-align: center; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; margin: 10px 0 0; line-height: 1.3; }
+.sub { text-align: center; font-size: 13px; color: var(--muted); margin: 14px auto 0; }
+.note { text-align: center; font-size: 12px; color: var(--muted); margin: 22px auto 0; max-width: 40em; }
+.figure { margin: 22px auto 0; }
+.line { display: flex; align-items: baseline; gap: 8px; font-size: 14px; padding: 4px 0; }
+.line .ll { text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.line .dots { flex: 1; min-width: 14px; border-bottom: 2px dotted var(--line); transform: translateY(-4px); }
+.line .lv { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.line.total { font-size: 16px; font-weight: 500; }
+.lines { margin-top: 4px; }
+.lines h3 { font-size: 12px; font-weight: 500; letter-spacing: 0.12em; color: var(--muted); margin: 16px 0 4px; }
+.thanks { text-align: center; font-size: 12px; color: var(--muted); margin: 0; letter-spacing: 0.08em; }
+
+/* Charts */
+.chart text { fill: var(--muted); font-family: "IBM Plex Mono", monospace; }
+.heat-wrap { overflow-x: auto; display: flex; justify-content: center; }
+.legend { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); margin-top: 12px; }
+.legend i { display: inline-block; width: 11px; height: 11px; }
+.legend .gap { width: 8px; }
+.clock { display: block; margin: 0 auto; width: min(72vw, 300px); height: auto; }
+.ribbon-wrap { display: flex; justify-content: center; }
+
+/* Card slide: the card itself is the receipt, so it sits straight on the desk. */
+.desk-card { margin: auto; width: 100%; max-width: 780px; text-align: center; }
+.desk-card .sub { font-size: 15px; margin: 0 auto; max-width: 34em; }
+/* Sized by height too, so the card, buttons and credit fit one laptop screen. */
+.card-frame { margin: 24px auto 0; max-width: max(300px, min(760px, calc((100vh - 400px) * 1.78))); border: 1px solid var(--rule); }
+.card-frame canvas { display: block; width: 100%; height: auto; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 18px; }
+/* Stays in the page while empty (a live region that appears from display:none can go
+   unannounced); takes space only once it has text. */
+.share-note { margin: 0; font-size: 13px; color: var(--muted); }
+.share-note:not(:empty) { margin-top: 12px; }
+.credit { margin: 28px 0 0; font-size: 15px; line-height: 1.7; }
+.credit .by { color: var(--muted); font-size: 13px; }
+/* Wide screens: the three credit parts on one line. */
+@media (min-width: 700px) {
+  .credit { margin-top: 22px; }
+  .credit > div { display: inline; }
+  .credit > div + div::before { content: "\00b7"; color: var(--muted); margin: 0 0.8em; }
+  .credit .by { font-size: inherit; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide, .slide.active { transition: none; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body data-s="desk">
+<header class="bar">
+  <h1 class="sr" id="page-title">tokenwrapped</h1>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+  <button id="theme" type="button"></button>
+</header>
+<main id="stage" aria-roledescription="slideshow"></main>
+<nav class="nav" aria-label="Slides">
+  <button id="prev" type="button">Previous</button>
+  <span class="count mono" id="count"></span>
+  <button id="next" type="button">Next</button>
+</nav>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<script type="application/json" id="data">"__DATA__"</script>
+<script>
+(function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('data').textContent);
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var REPO = 'github.com/Sconeyz/tokenwrapped';
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var root = document.documentElement;
+  var params = new URLSearchParams(location.search);
+  var reduceMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function motionOk() { return !reduceMq.matches; }
+
+  // ---------- formatting ----------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function bigParts(n) {
+    function d(x) { var s = x >= 100 ? Math.round(x).toString() : x.toFixed(1); return s.replace(/\.0$/, ''); }
+    if (n >= 1e9) return { num: d(n / 1e9), unit: 'billion' };
+    if (n >= 1e6) return { num: d(n / 1e6), unit: 'million' };
+    return { num: Math.round(n).toLocaleString('en-US'), unit: '' };
+  }
+  function big(n) { var p = bigParts(n); return p.unit ? p.num + ' ' + p.unit : p.num; }
+  function int(n) { return Math.round(n).toLocaleString('en-US'); }
+  function pct(a, b) {
+    if (!b) return '0%';
+    var p = (a / b) * 100;
+    if (p > 0 && p < 0.1) return '<0.1%';
+    return (p < 10 ? p.toFixed(1).replace(/\.0$/, '') : Math.round(p).toString()) + '%';
+  }
+  function plural(n, one, many) { return int(n) + ' ' + (n === 1 ? one : many); }
+  function parseDate(s) { var p = s.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }
+  function iso(dt) { return dt.toISOString().slice(0, 10); }
+  function addDays(s, n) { var d = parseDate(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+  function shortDate(s) { var d = parseDate(s); return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate(); }
+  function periodText(p) { return shortDate(p.start) + ' – ' + shortDate(p.end) + ', ' + parseDate(p.end).getUTCFullYear(); }
+  function daysBetween(a, b) { return Math.round((parseDate(b) - parseDate(a)) / 86400000) + 1; }
+  function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+  function prettyModel(m) {
+    var c = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(m);
+    if (c) return 'Claude ' + c[1][0].toUpperCase() + c[1].slice(1) + ' ' + c[2] + (c[3] ? '.' + c[3] : '');
+    var g = /^gpt-(.+)$/i.exec(m);
+    if (g) return 'GPT-' + g[1];
+    return m;
+  }
+  function prettySource(s, v) {
+    if (s === 'claude-code') return 'Claude Code';
+    if (s === 'codex') return 'Codex';
+    var name = s.charAt(0).toUpperCase() + s.slice(1);
+    return v && v.viaTokscale ? name + ' (Tokscale)' : name;
+  }
+  // Shell tools are folded into one line: Claude Code calls it "Bash", Codex calls it
+  // "exec_command" (older versions "shell"). Same thing to a reader.
+  var TOOL_GROUP = { Bash: 'Shell commands', exec_command: 'Shell commands', shell: 'Shell commands', local_shell: 'Shell commands' };
+
+  // ---------- derived data ----------
+  var T = D.tokens || { total: 0 };
+  var year = D.year;
+  var hasData = !!(D.period && T.total > 0);
+  var machines = Object.keys(D.machines || {});
+  var S = D.streaks || { longest: 0, current: 0 };
+  var models = {};
+  Object.keys(D.models || {}).forEach(function (k) {
+    var name = prettyModel(k);
+    models[name] = (models[name] || 0) + D.models[k].tokens;
+  });
+  var modelList = Object.keys(models).map(function (k) { return [k, models[k]]; })
+    .filter(function (x) { return x[1] > 0; }).sort(function (a, b) { return b[1] - a[1]; });
+  var tools = {};
+  Object.keys(D.tools || {}).forEach(function (k) { var g = TOOL_GROUP[k] || k; tools[g] = (tools[g] || 0) + D.tools[k]; });
+  var toolList = Object.keys(tools).map(function (k) { return [k, tools[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  var sourceList = Object.keys(D.sources || {}).map(function (k) { return [k, D.sources[k]]; })
+    .filter(function (x) { return x[1].total > 0; }).sort(function (a, b) { return b[1].total - a[1].total; });
+  var peakHour = 0, hourSum = 0;
+  (D.hours || []).forEach(function (v, i) { hourSum += v; if (v > D.hours[peakHour]) peakHour = i; });
+  // The longest run is "still going" when it ends today or yesterday and is the current run.
+  var stillGoing = S.longest > 0 && S.current === S.longest && S.longestEnd >= addDays(D.generated, -1);
+
+  var dayTotals = {};
+  Object.keys(D.days || {}).forEach(function (d) { var t = D.days[d].t; dayTotals[d] = t[0] + t[1] + t[2] + t[3]; });
+  // Heatmap levels: quartiles of the non-empty days, so a few huge days don't flatten the rest.
+  var nonZero = Object.keys(dayTotals).map(function (d) { return dayTotals[d]; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+  function q(f) { return nonZero.length ? nonZero[Math.min(nonZero.length - 1, Math.floor(f * nonZero.length))] : 0; }
+  var cuts = [q(0.25), q(0.5), q(0.75)];
+  function level(v) { if (!v) return 0; if (v <= cuts[0]) return 1; if (v <= cuts[1]) return 2; if (v <= cuts[2]) return 3; return 4; }
+  // Weeks as columns (Monday first) across the period, cells in date order.
+  function weekGrid() {
+    var start = parseDate(D.period.start), end = parseDate(D.period.end);
+    var first = new Date(start); first.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
+    var cells = [], col = 0, months = [], lastMonth = -1;
+    for (var d = new Date(first); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      var row = (d.getUTCDay() + 6) % 7;
+      if (row === 0 && d > first) col++;
+      if (d < start) continue;
+      cells.push({ col: col, row: row, level: level(dayTotals[iso(d)] || 0) });
+      if (d.getUTCMonth() !== lastMonth) { months.push({ col: col, name: MONTHS[d.getUTCMonth()] }); lastMonth = d.getUTCMonth(); }
+    }
+    return { cells: cells, weeks: col + 1, months: months };
+  }
+  var grid = hasData ? weekGrid() : null;
+
+  // ---------- slide content (one model, two renderers) ----------
+  // A slide: { id, title, eyebrow, hero: {text, count?, word?}, unit, sub, figure (html),
+  //            lines/items: [[label, value]], lists: [{title, rows}], note, wide, card }
+  function heroNum(n, unitWord) {
+    var p = bigParts(n);
+    return { hero: { text: p.num, count: true }, unit: [p.unit, unitWord].filter(Boolean).join(' ') };
+  }
+  function slidesModel() {
+    var out = [];
+    var titleLines = [];
+    if (hasData) {
+      titleLines.push(['Period', periodText(D.period)]);
+      titleLines.push(['Sources', sourceList.map(function (x) { return prettySource(x[0], x[1]); }).join(', ')]);
+      if (machines.length > 1) titleLines.push(['Machines', machines.join(', ')]);
+      if (D.demo) titleLines.push(['Data', 'Sample (--demo)']);
+    }
+    out.push({
+      id: 'title', title: year + ' in AI',
+      hero: { text: year + ' in AI', word: true },
+      sub: hasData ? '' : 'No usage found for ' + year + '.',
+      lines: titleLines,
+      note: hasData && D.period.start > year + '-01-07'
+        ? 'This covers only the logs still on disk. Claude Code deletes logs after 30 days by default (setting: cleanupPeriodDays). A Tokscale export can add older history.'
+        : '',
+    });
+    if (!hasData) return out;
+
+    var tok = heroNum(T.total, 'tokens');
+    out.push({ id: 'tokens', title: 'Total tokens', eyebrow: 'Total tokens', hero: tok.hero, unit: tok.unit,
+      sub: 'From ' + shortDate(D.period.start) + ' to ' + shortDate(D.period.end) + ', ' + year + '.',
+      items: [['Active days', int(D.activeDays)], ['AI replies', int(D.replies)]] });
+
+    if (T.output > 0) {
+      var o = heroNum(T.output, 'output tokens');
+      var items = [['AI replies', int(D.replies)]];
+      if (D.prompts > 0) { items.push(['Prompts you typed', int(D.prompts)]); items.push(['Replies per prompt', (D.replies / D.prompts).toFixed(1)]); }
+      out.push({ id: 'output', title: 'What the AI wrote', eyebrow: 'What the AI wrote', hero: o.hero, unit: o.unit,
+        sub: 'Everything the models generated: answers, code and thinking.', items: items });
+    }
+
+    if (S.longest > 0) {
+      var it = [['Active days', int(D.activeDays) + ' of ' + int(daysBetween(D.period.start, D.period.end))]];
+      if (!stillGoing) it.push(['Current streak', plural(S.current, 'day', 'days')]);
+      if (D.busiestDay) it.push(['Busiest day', shortDate(D.busiestDay.date)]);
+      out.push({ id: 'streak', title: 'Longest streak', eyebrow: 'Longest streak',
+        hero: { text: String(S.longest), count: true }, unit: S.longest === 1 ? 'day' : 'days in a row',
+        sub: shortDate(S.longestStart) + ' – ' + shortDate(S.longestEnd) + (stillGoing ? '. Still going.' : '.'),
+        figure: '<div class="ribbon-wrap" id="ribbon"></div>', items: it });
+    }
+
+    out.push({ id: 'heatmap', title: 'Every day', eyebrow: 'Every day, shaded by tokens', wide: true,
+      figure: '<div class="heat-wrap" id="heat"></div>' +
+        '<div class="legend" aria-hidden="true"><span>Fewer</span><span class="gap"></span>' +
+        '<i style="background:var(--heat-0)"></i><i style="background:var(--heat-1)"></i><i style="background:var(--heat-2)"></i><i style="background:var(--heat-3)"></i><i style="background:var(--heat-4)"></i>' +
+        '<span class="gap"></span><span>More tokens</span></div>',
+      sub: periodText(D.period),
+      items: D.busiestDay ? [['Busiest day', shortDate(D.busiestDay.date)], ['That day', big(D.busiestDay.tokens) + ' tokens']] : [] });
+
+    if (D.hoursKnown) {
+      var share = function (a, b) { var t = 0; for (var i = a; i < b; i++) t += D.hours[i]; return pct(t, hourSum); };
+      out.push({ id: 'hours', title: 'When you work', eyebrow: 'Busiest hour (local time)',
+        hero: { text: hh(peakHour) },
+        figure: clockSvg(),
+        items: [['Morning 06–12', share(6, 12)], ['Afternoon 12–18', share(12, 18)], ['Evening 18–24', share(18, 24)], ['Night 00–06', share(0, 6)]] });
+    }
+
+    if (modelList.length) {
+      out.push({ id: 'models', title: 'Models and tools', eyebrow: 'Top model',
+        hero: { text: modelList[0][0], word: true }, sub: pct(modelList[0][1], T.total) + ' of all tokens.',
+        lists: [
+          { title: 'Models, share of tokens', rows: modelList.slice(0, 5).map(function (x) { return [x[0], pct(x[1], T.total), x[1]]; }) },
+          toolList.length ? { title: 'Tools, times used', rows: toolList.slice(0, 6).map(function (x) { return [x[0], int(x[1]), x[1]]; }) } : null,
+        ].filter(Boolean),
+        note: sourceList.length > 1 ? 'Sources: ' + sourceList.map(function (x) { return prettySource(x[0], x[1]) + ' ' + pct(x[1].total, T.total); }).join(' · ') : '' });
+    }
+
+    if (machines.length > 1 || D.local) {
+      var mm = machines.length > 1
+        ? { hero: { text: String(machines.length), count: true }, unit: 'machines' }
+        : heroNum(D.local.tokens, 'tokens on local models');
+      out.push({ id: 'machines', title: 'Machines and local models',
+        eyebrow: machines.length > 1 ? 'Machines' : 'Local models', hero: mm.hero, unit: mm.unit,
+        sub: D.local ? pct(D.local.tokens, T.total) + ' of all tokens ran on local models, over ' + plural(D.local.replies, 'reply', 'replies') + '.' : '',
+        lists: machines.length > 1 ? [{ title: 'Share of tokens', rows: machines.map(function (m) { return [m, pct(D.machines[m].tokens, T.total), D.machines[m].tokens]; }).sort(function (a, b) { return b[2] - a[2]; }) }] : null });
+    }
+
+    out.push({ id: 'card', title: 'Share card', card: true });
+    return out;
+  }
+
+  // 24-hour clock: one radial bar per hour, 00 at the top, busiest hour in amber.
+  function clockSvg() {
+    var max = Math.max.apply(null, D.hours) || 1, r0 = 74, len = 112, parts = [];
+    // Inner and outer rings give the face its shape even when some hours are empty.
+    parts.push('<circle cx="0" cy="0" r="' + (r0 - 6) + '" fill="none" style="stroke:var(--rule)" stroke-width="1"/>');
+    parts.push('<circle cx="0" cy="0" r="' + (r0 + len + 6) + '" fill="none" style="stroke:var(--rule)" stroke-width="1"/>');
+    for (var tk = 0; tk < 24; tk++) {
+      var ta = (tk / 24) * 2 * Math.PI - Math.PI / 2, tr = r0 + len + 6, tl = tk % 6 ? 4 : 9;
+      parts.push('<line x1="' + (Math.cos(ta) * tr).toFixed(1) + '" y1="' + (Math.sin(ta) * tr).toFixed(1) + '" x2="' + (Math.cos(ta) * (tr + tl)).toFixed(1) + '" y2="' + (Math.sin(ta) * (tr + tl)).toFixed(1) + '" style="stroke:var(--line)" stroke-width="1.5"/>');
+    }
+    D.hours.forEach(function (v, h) {
+      var a = (h / 24) * 2 * Math.PI - Math.PI / 2, l = v > 0 ? Math.max(3, (v / max) * len) : 0;
+      if (!l) return;
+      var x1 = Math.cos(a) * r0, y1 = Math.sin(a) * r0, x2 = Math.cos(a) * (r0 + l), y2 = Math.sin(a) * (r0 + l);
+      parts.push('<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+        '" stroke-width="13" style="stroke:var(' + (h === peakHour ? '--amber' : '--accent') + ')"/>');
+    });
+    [[0, '00'], [6, '06'], [12, '12'], [18, '18']].forEach(function (t) {
+      var a = (t[0] / 24) * 2 * Math.PI - Math.PI / 2, r = r0 + len + 30;
+      parts.push('<text x="' + (Math.cos(a) * r).toFixed(1) + '" y="' + (Math.sin(a) * r + 5).toFixed(1) + '" text-anchor="middle" font-size="15">' + t[1] + '</text>');
+    });
+    return '<svg class="chart clock" viewBox="-240 -240 480 480" role="img" aria-label="' +
+      esc('24-hour clock with one bar per hour, longer for more AI replies. Busiest hour: ' + hh(peakHour) + '.') + '">' + parts.join('') + '</svg>';
+  }
+
+  // ---------- renderers ----------
+  function heroHtml(s) {
+    if (!s.hero) return '';
+    var tag = s.id === 'title' ? 'h2' : 'p';
+    return '<' + tag + ' class="hero' + (s.hero.word ? ' word' : '') + '" data-fit' + (s.hero.count ? ' data-count="' + esc(s.hero.text) + '"' : '') + '>' + esc(s.hero.text) + '</' + tag + '>' +
+      (s.unit ? '<p class="hero-unit">' + esc(s.unit) + '</p>' : '');
+  }
+  function creditHtml() {
+    return '<div class="credit"><div>Make yours: <span class="mono">npx tokenwrapped</span></div>' +
+      '<div><a href="https://github.com/Sconeyz/tokenwrapped" rel="noopener noreferrer" target="_blank">' + REPO + '</a></div>' +
+      '<div class="by">by Sconey</div></div>';
+  }
+  // What the card shows, for screen readers (the card itself is a drawing).
+  function cardDescription() {
+    var f = cardFacts();
+    return 'Share card preview, a receipt for ' + year + (D.demo ? ' (sample data)' : '') + ': ' +
+      f.active + ' active days, longest streak ' + f.streak + ' days, top model ' + f.top + ', busiest hour ' + f.hour + ', ' +
+      f.replies + ' AI replies, ' + big(T.total) + ' total tokens. A barcode shows how busy each day was, without dates.';
+  }
+  function cardHtml() {
+    return '<h2 class="eyebrow">Share card</h2>' +
+      '<p class="sub">The barcode on the card shows the shape of your year without any dates.</p>' +
+      '<div class="card-frame"><canvas id="card-preview" width="1200" height="675" role="img" aria-label="' + esc(cardDescription()) + '"></canvas></div>' +
+      '<div class="actions"><button type="button" id="dl-light">Download PNG (light)</button><button type="button" id="dl-dark">Download PNG (dark)</button>' +
+      '<button type="button" id="share-x">Share on X</button></div>' +
+      '<p class="share-note" id="share-note" role="status"></p>' +
+      creditHtml();
+  }
+  var EDGE = '<svg class="edge {pos}" viewBox="0 0 400 10" preserveAspectRatio="none" aria-hidden="true"><polygon points="' +
+    (function () { var p = ['0,10']; for (var i = 0; i <= 40; i++) p.push((i * 10) + ',' + (i % 2 ? 0 : 6)); p.push('400,10'); return p.join(' '); })() + '"/></svg>';
+  function line(label, value, cls) {
+    return '<div class="line' + (cls ? ' ' + cls : '') + '"><span class="ll">' + esc(label) + '</span><span class="dots"></span><span class="lv">' + esc(value) + '</span></div>';
+  }
+  function renderSlide(s, i, n) {
+    if (s.card) return '<div class="desk-card">' + cardHtml() + '</div>';
+    var h = '<div class="slip' + (s.wide ? ' wide' : '') + '" data-s="slip">' + EDGE.replace('{pos}', 'top') + EDGE.replace('{pos}', 'bottom');
+    h += '<p class="rhead">TOKENWRAPPED · ' + esc(year) + '</p>';
+    // Every slide has one h2: the title slide's big "2026 in AI", elsewhere this line.
+    var num = String(i + 1).padStart(2, '0') + ' / ' + String(n).padStart(2, '0');
+    h += s.id === 'title' ? '<p class="rsub">' + num + '</p>' : '<h2 class="rsub">' + num + ' · <span class="up">' + esc(s.title) + '</span></h2>';
+    h += '<hr class="dash">';
+    if (s.id !== 'title' && s.eyebrow && s.eyebrow.toUpperCase() !== s.title.toUpperCase()) h += '<p class="eyebrow">' + esc(s.eyebrow) + '</p>';
+    h += heroHtml(s);
+    if (s.sub) h += '<p class="sub">' + esc(s.sub) + '</p>';
+    if (s.figure) h += '<div class="figure">' + s.figure + '</div>';
+    var lines = (s.lines || []).concat(s.items || []);
+    if (lines.length) h += '<hr class="dash"><div class="lines">' + lines.map(function (l) { return line(l[0], l[1]); }).join('') + '</div>';
+    if (s.lists) {
+      h += '<hr class="dash"><div class="lines">' + s.lists.map(function (l) {
+        return '<h3 class="up">' + esc(l.title) + '</h3>' + l.rows.map(function (r) { return line(r[0], r[1]); }).join('');
+      }).join('') + '</div>';
+    }
+    if (s.note) h += '<p class="note">' + esc(s.note) + '</p>';
+    if (s.id === 'tokens') h += '<hr class="dash">' + line('Total tokens', int(T.total), 'total');
+    h += '<hr class="dash"><p class="thanks">' + (D.demo ? 'SAMPLE DATA. NOT REAL USAGE.' : 'COUNTS ONLY. NOTHING SENT.') + '</p>';
+    return h + '</div>';
+  }
+
+  // ---------- render ----------
+  var stage = document.getElementById('stage');
+  var progress = document.getElementById('progress');
+  var slides = [], els = [], idx = 0;
+  var theme = 'light';
+
+  // data-s holds the surface name; data-surface adds the mode, so CSS never has to
+  // guess which ancestor's theme applies.
+  function paintSurfaces() {
+    document.querySelectorAll('[data-s]').forEach(function (el) { el.setAttribute('data-surface', el.getAttribute('data-s') + '-' + theme); });
+  }
+
+  function render() {
+    var name = year + ' in AI' + (D.demo ? ' (sample data)' : '');
+    document.title = name + ' · tokenwrapped';
+    document.getElementById('page-title').textContent = 'tokenwrapped: ' + name;
+    slides = slidesModel();
+    stage.innerHTML = slides.map(function (s, i) {
+      return '<section class="slide" id="slide-' + s.id + '" data-id="' + s.id + '" data-s="desk" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + slides.length + ': ' + esc(s.title) + '">' +
+        renderSlide(s, i, slides.length) + '</section>';
+    }).join('');
+    progress.innerHTML = slides.map(function () { return '<span></span>'; }).join('');
+    els = stage.querySelectorAll('.slide');
+    paintSurfaces();
+    drawHeat(); drawRibbon(); fitAll(); drawPreview(); wireCard();
+  }
+
+  // Hero text is sized to fill the slip's width, capped so charts below still fit.
+  var measureCtx = document.createElement('canvas').getContext('2d');
+  function fitAll() {
+    stage.querySelectorAll('[data-fit]').forEach(function (el) {
+      var box = el.parentElement, cs = getComputedStyle(box);
+      var maxW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (!(maxW > 0)) return;
+      var text = el.getAttribute('data-count') || el.textContent;
+      measureCtx.font = '600 100px "IBM Plex Sans"';
+      var w = measureCtx.measureText(text).width || 1;
+      var size = (100 * maxW * (el.classList.contains('word') ? 0.9 : 0.94)) / w;
+      var withFigure = !!el.closest('.slide').querySelector('.figure');
+      var cap = withFigure ? 72 : 104;
+      if (el.classList.contains('word')) size = Math.min(size, 64);
+      el.style.fontSize = Math.max(28, Math.min(size, cap)).toFixed(1) + 'px';
+    });
+  }
+
+  // Heatmap: cell size chosen from the space available; very long periods scroll sideways.
+  function drawHeat() {
+    var heat = document.getElementById('heat');
+    if (!heat) return;
+    var left = 30, topPad = 20, right = 20, maxStep = 14;
+    var avail = heat.clientWidth || 800;
+    var step = Math.max(7, Math.min(maxStep, Math.floor((avail - left - right) / grid.weeks)));
+    var cell = step - Math.max(1, Math.round(step * 0.18));
+    var w = left + grid.weeks * step + right, h = topPad + 7 * step;
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('width', w); svg.setAttribute('height', h);
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Heatmap with one square per day, ' + periodText(D.period) + ', darker for more tokens. ' +
+      plural(D.activeDays, 'active day', 'active days') + (D.busiestDay ? '; busiest ' + shortDate(D.busiestDay.date) + '.' : '.'));
+    var gapCols = Math.ceil(30 / step);
+    // If two month labels would collide, keep the later one (the first is usually partial).
+    grid.months.filter(function (m, i, all) { return !(all[i + 1] && all[i + 1].col - m.col < gapCols); }).forEach(function (m) {
+      var t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', left + m.col * step); t.setAttribute('y', 12); t.setAttribute('font-size', '12');
+      t.textContent = m.name; svg.appendChild(t);
+    });
+    [['Mon', 0], ['Wed', 2], ['Fri', 4]].forEach(function (x) {
+      var t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', 0); t.setAttribute('y', topPad + x[1] * step + cell - 1); t.setAttribute('font-size', '11');
+      t.textContent = x[0]; svg.appendChild(t);
+    });
+    grid.cells.forEach(function (c) {
+      var r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', left + c.col * step); r.setAttribute('y', topPad + c.row * step);
+      r.setAttribute('width', cell); r.setAttribute('height', cell); r.setAttribute('rx', 2);
+      r.style.fill = 'var(--heat-' + c.level + ')';
+      r.setAttribute('class', 'cell');
+      svg.appendChild(r);
+    });
+    heat.replaceChildren(svg);
+    // A very long period scrolls sideways; then the scroller must be reachable by
+    // keyboard (Left/Right scroll it while it has focus, see the key handler).
+    if (heat.scrollWidth > heat.clientWidth + 1) {
+      heat.setAttribute('tabindex', '0'); heat.setAttribute('role', 'region');
+      heat.setAttribute('aria-label', 'Heatmap, scrolls sideways');
+    } else {
+      heat.removeAttribute('tabindex'); heat.removeAttribute('role'); heat.removeAttribute('aria-label');
+    }
+  }
+
+  // Streak ribbon: one cell per day of the longest run, wrapped into rows.
+  function drawRibbon() {
+    var box = document.getElementById('ribbon');
+    if (!box) return;
+    var n = S.longest, avail = Math.min(box.clientWidth || 600, 860);
+    var step = n > 120 ? 13 : 16, cell = step - 3;
+    var cols = Math.max(1, Math.min(n, Math.floor(avail / step)));
+    var rows = Math.ceil(n / cols);
+    var w = cols * step, h = rows * step;
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('width', w); svg.setAttribute('height', h);
+    svg.setAttribute('viewBox', '-2 -2 ' + (w + 4) + ' ' + (h + 4));
+    svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Streak ribbon: one square for each of ' + plural(n, 'day', 'days in a row') + ', ' +
+      shortDate(S.longestStart) + ' to ' + shortDate(S.longestEnd) + (stillGoing ? ', still going.' : '.'));
+    for (var i = 0; i < n; i++) {
+      var r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', (i % cols) * step); r.setAttribute('y', Math.floor(i / cols) * step);
+      r.setAttribute('width', cell); r.setAttribute('height', cell); r.setAttribute('rx', 2);
+      r.style.fill = 'var(--amber)';
+      r.setAttribute('class', 'cell');
+      // Today's end of a running streak gets an outline.
+      if (stillGoing && i === n - 1) { r.style.stroke = 'var(--text)'; r.setAttribute('stroke-width', '2'); }
+      svg.appendChild(r);
+    }
+    box.replaceChildren(svg);
+  }
+
+  // ---------- motion ----------
+  // Every animation ends by writing the exact final value. With reduced motion none
+  // of it runs and the final values are already in place from the first render.
+  var timers = [];
+  function stopMotion() { timers.forEach(function (t) { cancelAnimationFrame(t); }); timers = []; }
+  function countUp(el) {
+    var final = el.getAttribute('data-count');
+    var m = /^[\d,]*\.?\d+$/.exec(final);
+    if (!m) return;
+    var target = parseFloat(final.replace(/,/g, '')), decimals = (final.split('.')[1] || '').length, commas = final.indexOf(',') >= 0;
+    var t0 = performance.now(), dur = 1100;
+    function frame(now) {
+      var k = Math.min(1, (now - t0) / dur), v = target * (1 - Math.pow(1 - k, 3));
+      var s = v.toFixed(decimals);
+      if (commas) s = Number(s).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+      el.textContent = k < 1 ? s : final;
+      if (k < 1) timers.push(requestAnimationFrame(frame));
+    }
+    el.textContent = decimals ? (0).toFixed(decimals) : '0';
+    timers.push(requestAnimationFrame(frame));
+  }
+  function fillIn(cells, dur) {
+    var n = cells.length, t0 = performance.now();
+    cells.forEach(function (c) { c.style.opacity = '0'; });
+    function frame(now) {
+      var shown = Math.min(n, Math.ceil(((now - t0) / dur) * n));
+      for (var i = 0; i < shown; i++) cells[i].style.opacity = '';
+      if (shown < n) timers.push(requestAnimationFrame(frame));
+    }
+    timers.push(requestAnimationFrame(frame));
+  }
+  function animate(el) {
+    stopMotion();
+    // Put every value back to final first, so nothing is ever left half-animated.
+    stage.querySelectorAll('[data-count]').forEach(function (x) { x.textContent = x.getAttribute('data-count'); });
+    stage.querySelectorAll('.cell').forEach(function (c) { c.style.opacity = ''; });
+    if (!motionOk()) return;
+    el.querySelectorAll('[data-count]').forEach(countUp);
+    var heatCells = el.querySelectorAll('#heat .cell');
+    if (heatCells.length) fillIn(Array.prototype.slice.call(heatCells), 1400);
+    var ribbonCells = el.querySelectorAll('#ribbon .cell');
+    if (ribbonCells.length) fillIn(Array.prototype.slice.call(ribbonCells), 1000);
+  }
+
+  // ---------- theme ----------
+  var forced = params.get('theme');
+  var explicit = forced === 'light' || forced === 'dark' ? forced : null;
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var themeBtn = document.getElementById('theme');
+  function applyTheme() {
+    theme = explicit || (mq.matches ? 'dark' : 'light');
+    root.setAttribute('data-theme', theme);
+    paintSurfaces();
+    themeBtn.textContent = theme === 'dark' ? 'Light' : 'Dark';
+    themeBtn.setAttribute('aria-label', 'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode');
+    drawPreview();
+  }
+  themeBtn.addEventListener('click', function () { explicit = theme === 'dark' ? 'light' : 'dark'; applyTheme(); });
+  if (mq.addEventListener) mq.addEventListener('change', function () { if (!explicit) applyTheme(); });
+
+  // ---------- share card (1200 x 675, drawn by hand) ----------
+  var FONT_SPECS = ['600 40px "IBM Plex Sans"', '500 22px "IBM Plex Mono"', '400 20px "IBM Plex Mono"'];
+  var fontsReady = Promise.all(FONT_SPECS.map(function (f) { return document.fonts.load(f); })).then(function () {
+    var ok = FONT_SPECS.every(function (f) { return document.fonts.check(f); });
+    if (!ok) console.warn('tokenwrapped: embedded fonts did not load; the card will use fallback fonts');
+    return ok;
+  }).catch(function (e) {
+    console.warn('tokenwrapped: font loading failed (' + e + '); the card will use fallback fonts');
+    return false;
+  });
+  var fontsSettled = false;
+  fontsReady.then(function () { fontsSettled = true; });
+  function palette(surface) {
+    var probe = document.createElement('div');
+    probe.setAttribute('data-surface', surface);
+    probe.style.display = 'none';
+    document.body.appendChild(probe);
+    var cs = getComputedStyle(probe), p = {};
+    ['bg', 'text', 'muted', 'rule', 'line', 'heat-0', 'heat-1', 'heat-2', 'heat-3', 'heat-4', 'accent', 'amber'].forEach(function (k) {
+      p[k] = cs.getPropertyValue('--' + k).trim();
+    });
+    probe.remove();
+    return p;
+  }
+  function fit(ctx, text, spec, size, maxW) {
+    ctx.font = spec.replace('{s}', size);
+    while (size > 12 && ctx.measureText(text).width > maxW) { size -= 2; ctx.font = spec.replace('{s}', size); }
+    return size;
+  }
+  var cardFacts = function () {
+    return {
+      active: int(D.activeDays), streak: String(S.longest), top: modelList.length ? modelList[0][0] : '–',
+      hour: D.hoursKnown ? hh(peakHour) : '–', replies: int(D.replies), total: bigParts(T.total),
+    };
+  };
+
+  function zigzag(ctx, x0, x1, y, dir, tooth) {
+    for (var x = x0, i = 0; x <= x1 + 0.1; x += tooth / 2, i++) ctx.lineTo(Math.min(x, x1), y + (i % 2 ? dir * tooth * 0.35 : 0));
+  }
+  // The card: an itemized token receipt on the desk.
+  function drawReceiptCard(ctx, desk, c) {
+    var W = 1200, H = 675, f = cardFacts();
+    var L = 70, R = 1130, T0 = 30, B0 = 645, tooth = 24;
+    ctx.fillStyle = desk.bg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = c.bg;
+    ctx.beginPath(); ctx.moveTo(L, T0 + 8);
+    zigzag(ctx, L, R, T0, 1, tooth);
+    ctx.lineTo(R, B0 - 8);
+    for (var x = R, i = 0; x >= L - 0.1; x -= tooth / 2, i++) ctx.lineTo(Math.max(x, L), B0 - (i % 2 ? tooth * 0.35 : 0));
+    ctx.closePath(); ctx.fill();
+
+    var x0 = 120, x1 = 1080;
+    ctx.fillStyle = c.text; ctx.textAlign = 'center';
+    ctx.font = '500 22px "IBM Plex Mono"';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
+    ctx.fillText('TOKENWRAPPED · ' + year, W / 2, 88);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.fillStyle = c.muted; ctx.font = '400 18px "IBM Plex Mono"';
+    ctx.fillText(periodText(D.period).toUpperCase() + (D.demo ? ' · SAMPLE DATA' : ''), W / 2, 118);
+    function dashed(y) {
+      ctx.save(); ctx.strokeStyle = c.line; ctx.setLineDash([6, 6]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x0, y + 0.5); ctx.lineTo(x1, y + 0.5); ctx.stroke(); ctx.restore();
+    }
+    dashed(144);
+
+    // Line items with dotted leaders (left column).
+    var items = [['ACTIVE DAYS', f.active], ['LONGEST STREAK', f.streak + ' DAYS'], ['TOP MODEL', f.top], ['BUSIEST HOUR', f.hour], ['AI REPLIES', f.replies]];
+    var lx0 = x0, lx1 = 600;
+    items.forEach(function (it, i) {
+      var y = 192 + i * 42;
+      ctx.textAlign = 'left'; ctx.fillStyle = c.text; ctx.font = '400 20px "IBM Plex Mono"';
+      ctx.fillText(it[0], lx0, y);
+      var lw = ctx.measureText(it[0]).width;
+      ctx.font = '500 20px "IBM Plex Mono"'; ctx.textAlign = 'right';
+      fit(ctx, it[1], '500 {s}px "IBM Plex Mono"', 20, 260);
+      var vw = ctx.measureText(it[1]).width;
+      ctx.fillText(it[1], lx1, y);
+      ctx.fillStyle = c.line;
+      for (var dx = lx0 + lw + 10; dx < lx1 - vw - 10; dx += 8) ctx.fillRect(dx, y - 4, 2, 2);
+      // One amber highlight: a bar under the streak value.
+      if (i === 1) { ctx.fillStyle = c.amber; ctx.fillRect(lx1 - vw, y + 7, vw, 4); }
+    });
+
+    // Total (right column).
+    ctx.textAlign = 'right'; ctx.fillStyle = c.muted; ctx.font = '400 20px "IBM Plex Mono"';
+    ctx.fillText('TOTAL TOKENS', x1, 192);
+    ctx.textAlign = 'right'; ctx.fillStyle = c.text;
+    var unit = f.total.unit ? f.total.unit.toUpperCase() : '';
+    ctx.font = '500 22px "IBM Plex Mono"'; ctx.fillText(unit, x1, 352);
+    fit(ctx, f.total.num, '600 {s}px "IBM Plex Sans"', 130, 380);
+    ctx.fillText(f.total.num, x1, 310);
+    dashed(392);
+
+    // Heatmap printed as a barcode: one bar per day, darker = more tokens, no dates.
+    var days = daysBetween(D.period.start, D.period.end), bw = (x1 - x0) / days;
+    for (var k = 0; k < days; k++) {
+      var lv = level(dayTotals[addDays(D.period.start, k)] || 0);
+      if (!lv) continue;
+      ctx.fillStyle = c['heat-' + lv];
+      ctx.fillRect(x0 + k * bw, 414, Math.max(1, bw * 0.7), 74);
+    }
+    dashed(510);
+
+    ctx.textAlign = 'center'; ctx.fillStyle = c.text; ctx.font = '500 18px "IBM Plex Mono"';
+    ctx.fillText('MAKE YOURS: npx tokenwrapped', W / 2, 552);
+    ctx.fillStyle = c.muted; ctx.font = '400 17px "IBM Plex Mono"';
+    ctx.fillText(REPO, W / 2, 582);
+    ctx.font = '400 15px "IBM Plex Mono"'; ctx.fillText('by Sconey', W / 2, 610);
+  }
+
+  function paintCard(canvas, mode) {
+    canvas.width = 1200; canvas.height = 675;
+    var ctx = canvas.getContext('2d');
+    ctx.textBaseline = 'alphabetic';
+    drawReceiptCard(ctx, palette('desk-' + mode), palette('slip-' + mode));
+    return canvas;
+  }
+  function drawCard(canvas, mode) {
+    return fontsReady.then(function () { return paintCard(canvas, mode); });
+  }
+  function drawPreview() {
+    var pv = document.getElementById('card-preview');
+    if (!pv || !hasData) return;
+    var mode = theme;
+    drawCard(pv, mode).then(function () { document.body.setAttribute('data-card-ready', mode); });
+  }
+  function pngName(mode) { return 'tokenwrapped-' + (D.demo ? 'demo-' : '') + year + '-' + mode + '.png'; }
+  function dataUrlToBlob(url) {
+    var m = /^data:image\/png;base64,(.+)$/.exec(url);
+    if (!m) return null;
+    var bin = atob(m[1]), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: 'image/png' });
+  }
+  // The card for `mode` as a PNG, handed to done(blob). Download and Share both use it,
+  // so they produce the same file. Once the fonts are in (they are embedded, so right
+  // after load) it runs synchronously, inside the click: the share sheet and a new tab
+  // are only allowed during a user gesture, and keeping them in the click
+  // avoids depending on how long each browser lets a gesture last after an async step.
+  function cardPng(mode, done) {
+    function run() {
+      var blob = dataUrlToBlob(paintCard(document.createElement('canvas'), mode).toDataURL('image/png'));
+      if (!blob) { console.error('tokenwrapped: could not create the PNG'); return; }
+      done(blob);
+    }
+    if (fontsSettled) run(); else fontsReady.then(run);
+  }
+  function saveBlob(blob, mode) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = pngName(mode);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  function download(mode) { cardPng(mode, function (blob) { saveBlob(blob, mode); }); }
+
+  // ---------- share on X (test/share.test.mjs runs this block on its own) ----------
+  // The text holds the year and nothing else from the data: no numbers, dates, machine
+  // labels or model names. The page never contacts X by itself; only this button's
+  // click opens it, in a new tab.
+  var X_INTENT = 'https://x.com/intent/post?text=';
+  function shareText() { return 'My ' + year + ' in AI. Make yours: npx tokenwrapped ' + REPO; }
+  function intentUrl(text) { return X_INTENT + encodeURIComponent(text); }
+  function shareNote(msg) { var el = document.getElementById('share-note'); if (el) el.textContent = msg; }
+  // The share sheet is for touch devices only. On a desktop (Safari, Chrome on macOS) it
+  // can share files too, but it lists X only when the X app is installed, so a button
+  // called "Share on X" goes straight to X there instead.
+  function touchFirst() { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+  // Everywhere else: save the card, then open a new post on X.
+  function saveAndPost(blob, mode) {
+    saveBlob(blob, mode);
+    window.open(intentUrl(shareText()), '_blank', 'noopener');
+    shareNote('Card saved. Attach it to your post on X.');
+  }
+  function shareCard(mode) {
+    shareNote('');
+    cardPng(mode, function (blob) {
+      var file = null, canFiles = false;
+      try {
+        file = new File([blob], pngName(mode), { type: 'image/png' });
+        canFiles = touchFirst() && !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+      } catch (e) {
+        console.warn('tokenwrapped: could not check file sharing (' + e + '); saving the card instead');
+      }
+      if (!canFiles) { saveAndPost(blob, mode); return; }
+      var sharing;
+      try { sharing = navigator.share({ files: [file], text: shareText() }); } catch (e) { sharing = Promise.reject(e); }
+      Promise.resolve(sharing).catch(function (err) {
+        // Closing the share sheet rejects with AbortError: the reader's choice, not an error.
+        if (err && err.name === 'AbortError') return;
+        // share() has used up the click, so the browser may block the new tab here; the
+        // card is still saved and the note says what to do with it.
+        console.warn('tokenwrapped: sharing failed (' + (err && err.name) + '); saving the card instead');
+        saveAndPost(blob, mode);
+      });
+    });
+  }
+  // ---------- end share on X ----------
+
+  function wireCard() {
+    var dl = document.getElementById('dl-light'), dd = document.getElementById('dl-dark'), sx = document.getElementById('share-x');
+    if (dl) dl.addEventListener('click', function () { download('light'); });
+    if (dd) dd.addEventListener('click', function () { download('dark'); });
+    if (sx) sx.addEventListener('click', function () { shareCard(theme); });
+  }
+  window.tokenwrapped = { drawCard: drawCard, fontsReady: fontsReady };
+
+  // ---------- navigation ----------
+  var prevBtn = document.getElementById('prev'), nextBtn = document.getElementById('next');
+  var count = document.getElementById('count'), live = document.getElementById('live');
+  function show(i, announce) {
+    var was = idx;
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    if (idx !== was) els[idx].scrollTop = 0;
+    els.forEach(function (el, j) {
+      var on = j === idx;
+      el.classList.toggle('active', on);
+      el.setAttribute('aria-hidden', on ? 'false' : 'true');
+      if (on) el.removeAttribute('inert'); else el.setAttribute('inert', '');
+    });
+    progress.querySelectorAll('span').forEach(function (sp, j) { sp.classList.toggle('done', j <= idx); });
+    count.textContent = (idx + 1) + ' / ' + slides.length;
+    // If the focused button is about to be disabled, hand focus to the other one,
+    // so keyboard users never lose their place.
+    var focused = document.activeElement;
+    prevBtn.disabled = idx === 0;
+    nextBtn.disabled = idx === slides.length - 1;
+    if (focused && focused.disabled) (focused === prevBtn ? nextBtn : prevBtn).focus();
+    if (announce) live.textContent = 'Slide ' + (idx + 1) + ' of ' + slides.length + ': ' + slides[idx].title;
+    animate(els[idx]);
+  }
+  prevBtn.addEventListener('click', function () { show(idx - 1, true); });
+  nextBtn.addEventListener('click', function () { show(idx + 1, true); });
+  // Keys: Left/Right always change slide. Down/PageDown/Space and Up/PageUp first
+  // scroll a slide that is taller than the window (phones, small windows), and change
+  // slide once its end is reached, so no content is ever out of keyboard reach.
+  function scrollOrMove(dir, big) {
+    var el = els[idx], room = dir > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+    if (room > 2) {
+      var by = big ? el.clientHeight * 0.85 : 60;
+      el.scrollTop += dir * Math.min(room, by);
+    } else {
+      show(idx + dir, true);
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var t = e.target && e.target.closest ? e.target : null;
+    var onControl = t && t.closest('button, a');
+    // Left/Right scroll the heatmap while it has focus (only when it overflows).
+    if (t && t.id === 'heat' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1, true); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1, true); }
+    else if (e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !onControl && !e.shiftKey)) { e.preventDefault(); scrollOrMove(1, e.key !== 'ArrowDown'); }
+    else if (e.key === 'ArrowUp' || e.key === 'PageUp' || (e.key === ' ' && !onControl && e.shiftKey)) { e.preventDefault(); scrollOrMove(-1, e.key !== 'ArrowUp'); }
+    else if (e.key === 'Home') { e.preventDefault(); show(0, true); }
+    else if (e.key === 'End') { e.preventDefault(); show(slides.length - 1, true); }
+  });
+  // Tap: left third goes back, the rest forward. Swipe left/right.
+  var downX = null, downY = null, swiped = false;
+  stage.addEventListener('pointerdown', function (e) { downX = e.clientX; downY = e.clientY; swiped = false; });
+  stage.addEventListener('pointerup', function (e) {
+    if (downX === null) return;
+    var dx = e.clientX - downX, dy = e.clientY - downY;
+    downX = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { swiped = true; show(idx + (dx < 0 ? 1 : -1), true); }
+  });
+  stage.addEventListener('click', function (e) {
+    if (swiped) { swiped = false; return; }
+    if (e.target.closest('button, a, canvas, .heat-wrap, .lines, .credit, .share-note')) return;
+    if (window.getSelection && String(window.getSelection())) return;
+    show(idx + (e.clientX < window.innerWidth / 3 ? -1 : 1), true);
+  });
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { drawHeat(); drawRibbon(); fitAll(); }, 120);
+  });
+
+  // ?slide=<number or id> opens a given slide (used for screenshots and links).
+  var want = params.get('slide'), start = 0;
+  theme = explicit || (mq.matches ? 'dark' : 'light');
+  root.setAttribute('data-theme', theme);
+  render();
+  if (want) {
+    var n = parseInt(want, 10);
+    start = isNaN(n) ? Math.max(0, slides.findIndex(function (s) { return s.id === want; })) : n - 1;
+  }
+  applyTheme();
+  show(start, false);
+  // Re-fit hero text once the embedded fonts are measurable.
+  fontsReady.then(function () { fitAll(); });
+})();
+</script>
+</body>
+</html>
