@@ -15,7 +15,7 @@ const START = '// ---------- share on X';
 const END = '// ---------- end share on X ----------';
 const block = tpl.slice(tpl.indexOf(START), tpl.indexOf(END));
 const REPO = /var REPO = '([^']+)';/.exec(tpl)[1];
-const EXPECTED = 'My 2026 in AI. Make yours: npx tokenwrapped github.com/Sconeyz/tokenwrapped';
+const EXPECTED = 'My 2026 in AI. Make yours: npx @sconey/tokenwrapped github.com/Sconeyz/tokenwrapped';
 const NOTE = 'Card saved. Attach it to your post on X.';
 
 // Runs the share block with stand-ins. `calls` records render/save/open in order.
@@ -109,7 +109,7 @@ test('share text holds no numbers, dates, machine labels or model names', () => 
 test('intent URL encodes the text so X reads it back unchanged', () => {
   const { ctx } = harness();
   const url = ctx.intentUrl(ctx.shareText());
-  assert.equal(url, 'https://x.com/intent/post?text=My%202026%20in%20AI.%20Make%20yours%3A%20npx%20tokenwrapped%20github.com%2FSconeyz%2Ftokenwrapped');
+  assert.equal(url, 'https://x.com/intent/post?text=My%202026%20in%20AI.%20Make%20yours%3A%20npx%20%40sconey%2Ftokenwrapped%20github.com%2FSconeyz%2Ftokenwrapped');
   const u = new URL(url);
   assert.equal(u.origin, 'https://x.com');
   assert.equal(u.pathname, '/intent/post');

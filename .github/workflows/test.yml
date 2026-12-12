@@ -17,19 +17,21 @@ jobs:
         node: ['20', '22']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       # No dependencies to install: the tests use only Node's built-in test runner.
       - run: npm test
+      # The package is scoped (@sconey/tokenwrapped), so the tarball is sconey-tokenwrapped-<v>.tgz,
+      # but the command it installs is still "tokenwrapped": that is what this step runs.
       - name: Demo runs from a packed install
         run: |
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           npm init -y > /dev/null
-          npm install --no-audit --no-fund "$RUNNER_TEMP"/tokenwrapped-*.tgz
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/sconey-tokenwrapped-*.tgz
           npx tokenwrapped --demo
           test -s tokenwrapped-demo/wrapped.html

@@ -1,5 +1,5 @@
 {
-  "name": "tokenwrapped",
+  "name": "@sconey/tokenwrapped",
   "version": "1.0.0",
   "description": "A year in review for your AI coding usage, built from local Claude Code and Codex logs. No network, no dependencies.",
   "keywords": [
@@ -37,5 +37,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -31,7 +31,7 @@ REPORT-*.md and LAUNCH.md are private and gitignored (they hold personal details
   the same function, so both give identical bytes. `(pointer: coarse)` AND canShare({files})
   -> share({files, text}) (decided 2026-12-11: desktop share sheets rarely list X); AbortError = cancel, silent; other errors and no file sharing -> save PNG, open the
   intent URL (`_blank`, `noopener`), show `#share-note`. Share text is only
-  `My <year> in AI. Make yours: npx tokenwrapped <REPO>`. The block between the
+  `My <year> in AI. Make yours: npx @sconey/tokenwrapped <REPO>`. The block between the
   "share on X" marker comments is run alone in `vm` by test/share.test.mjs: keep the
   markers and keep its outside dependencies to cardPng, pngName, saveBlob, year, REPO.
 - Accessibility: hidden `<h1 id="page-title">`, one `<h2>` per slide (title slide's hero,
@@ -40,6 +40,11 @@ REPORT-*.md and LAUNCH.md are private and gitignored (they hold personal details
   Left/Right change slide; Down/Up/PageDown/PageUp/Space scroll a tall slide first, then
   change slide; Home/End. Focus moves to the other nav button when one becomes disabled.
 - `fonts/`: IBM Plex Latin1 split subsets from @ibm/plex-sans 2.0.0 / @ibm/plex-mono 2.5.0.
+- npm package: `@sconey/tokenwrapped` (scoped; plain "tokenwrapped" was refused by npm as too
+  similar to "token-wrapped"). `publishConfig.access` is public. The bin command is still
+  `tokenwrapped`; `npm pack` makes `sconey-tokenwrapped-<v>.tgz`. Every user-facing run command
+  (card, last slide, share text, README, skill.md, --help) is `npx @sconey/tokenwrapped`
+  (`@1` when version-pinned). The project name and the repo URL stay "tokenwrapped".
 - Release files: README.md, LICENSE (MIT, Sconeyz), skill.md (agent steps),
   `.github/workflows/test.yml` (npm test + packed-install demo, Node 20/22, ubuntu/macos,
   no secrets). npm `files` allowlist ships 10 files (~90 kB packed); docs/ and test/ stay out.

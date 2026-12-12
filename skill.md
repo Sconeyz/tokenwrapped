@@ -20,7 +20,7 @@ year-in-review page of the user's AI coding usage from logs on their own machine
 2. In the user's current folder, run:
 
    ```sh
-   npx tokenwrapped@1
+   npx @sconey/tokenwrapped@1
    ```
 
    It reads the local Claude Code and Codex logs, makes no network calls, and writes

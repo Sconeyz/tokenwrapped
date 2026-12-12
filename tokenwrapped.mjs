@@ -609,8 +609,8 @@ function parseArgs(argv) {
 const HELP = `tokenwrapped: a year in review for your AI usage, from local logs.
 
 Usage:
-  npx tokenwrapped [options]
-  npx tokenwrapped merge <wrapped-a.json> <wrapped-b.json> ... [--out <dir>]
+  npx @sconey/tokenwrapped [options]
+  npx @sconey/tokenwrapped merge <wrapped-a.json> <wrapped-b.json> ... [--out <dir>]
 
 Options:
   --label <name>      Name for this machine in the totals file (default "this-machine")

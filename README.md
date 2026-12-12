@@ -7,12 +7,12 @@ A year in review for your AI coding tools, built on your own machine from your l
   <img src="docs/card-light.png" width="600" alt="A share card styled as a printed receipt: active days, longest streak, top model, busiest hour, AI replies, total tokens, and a barcode of daily activity. Sample data.">
 </picture>
 
-The card above uses sample data (`npx tokenwrapped --demo`).
+The card above uses sample data (`npx @sconey/tokenwrapped --demo`).
 
 ## Usage
 
 ```sh
-npx tokenwrapped
+npx @sconey/tokenwrapped
 ```
 
 1. It prints a short summary and the path of a page, `./tokenwrapped/wrapped.html`.
@@ -20,9 +20,9 @@ npx tokenwrapped
 3. On the last slide, download the share card as a PNG, light or dark.
 4. Or click **Share on X**: on a phone or tablet it opens the share sheet with the card attached; elsewhere it saves the card and opens a new post on X with a short line of text (the year and how to make one, never your numbers).
 
-To see the design without reading any logs, run `npx tokenwrapped --demo`. It writes a page full of sample data to `./tokenwrapped-demo/`.
+To see the design without reading any logs, run `npx @sconey/tokenwrapped --demo`. It writes a page full of sample data to `./tokenwrapped-demo/`.
 
-Needs Node.js 20 or newer. Run `npx tokenwrapped --help` for all options.
+Needs Node.js 20 or newer. Run `npx @sconey/tokenwrapped --help` for all options.
 
 <img src="docs/phone-streak.png" width="260" alt="The longest-streak slide on a phone: 58 days in a row, drawn as a ribbon of squares. Sample data.">
 
@@ -58,14 +58,14 @@ You can check this yourself:
 Run it on each machine with a different label:
 
 ```sh
-npx tokenwrapped --label laptop
-npx tokenwrapped --label desktop
+npx @sconey/tokenwrapped --label laptop
+npx @sconey/tokenwrapped --label desktop
 ```
 
 Copy the totals files to one machine, then merge them into one page:
 
 ```sh
-npx tokenwrapped merge wrapped-laptop.json wrapped-desktop.json
+npx @sconey/tokenwrapped merge wrapped-laptop.json wrapped-desktop.json
 ```
 
 ## More history
@@ -73,7 +73,7 @@ npx tokenwrapped merge wrapped-laptop.json wrapped-desktop.json
 By default, Claude Code deletes its local logs after 30 days, so the page may only cover the last month or so. There are two ways to get more:
 
 - Keep logs longer from now on. Set `cleanupPeriodDays` in `~/.claude/settings.json`, for example `{ "cleanupPeriodDays": 365 }`. This cannot bring back logs that are already gone.
-- Import a [Tokscale](https://github.com/junhoyeo/tokscale) export. Run `tokscale graph --output tokscale.json`, then `npx tokenwrapped --tokscale tokscale.json`. tokenwrapped uses Tokscale's Claude Code and Codex rows only for days before your oldest local log, so nothing is counted twice. It also adds other tools Tokscale knows about, including local models. tokenwrapped never runs Tokscale itself.
+- Import a [Tokscale](https://github.com/junhoyeo/tokscale) export. Run `tokscale graph --output tokscale.json`, then `npx @sconey/tokenwrapped --tokscale tokscale.json`. tokenwrapped uses Tokscale's Claude Code and Codex rows only for days before your oldest local log, so nothing is counted twice. It also adds other tools Tokscale knows about, including local models. tokenwrapped never runs Tokscale itself.
 
 The page always states the period it covers.
 

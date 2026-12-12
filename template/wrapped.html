@@ -143,6 +143,9 @@ a { color: var(--text); text-underline-offset: 3px; }
 .share-note:not(:empty) { margin-top: 12px; }
 .credit { margin: 28px 0 0; font-size: 15px; line-height: 1.7; }
 .credit .by { color: var(--muted); font-size: 13px; }
+/* The run command never splits (it would break after "npx" or at the "/"); on a phone
+   narrower than ~350px the line breaks between "Make yours:" and the command instead. */
+.credit .mono { white-space: nowrap; }
 /* Wide screens: the three credit parts on one line. */
 @media (min-width: 700px) {
   .credit { margin-top: 22px; }
@@ -398,7 +401,7 @@ a { color: var(--text); text-underline-offset: 3px; }
       (s.unit ? '<p class="hero-unit">' + esc(s.unit) + '</p>' : '');
   }
   function creditHtml() {
-    return '<div class="credit"><div>Make yours: <span class="mono">npx tokenwrapped</span></div>' +
+    return '<div class="credit"><div>Make yours: <span class="mono">npx @sconey/tokenwrapped</span></div>' +
       '<div><a href="https://github.com/Sconeyz/tokenwrapped" rel="noopener noreferrer" target="_blank">' + REPO + '</a></div>' +
       '<div class="by">by Sconey</div></div>';
   }
@@ -731,7 +734,7 @@ a { color: var(--text); text-underline-offset: 3px; }
     dashed(510);
 
     ctx.textAlign = 'center'; ctx.fillStyle = c.text; ctx.font = '500 18px "IBM Plex Mono"';
-    ctx.fillText('MAKE YOURS: npx tokenwrapped', W / 2, 552);
+    ctx.fillText('MAKE YOURS: npx @sconey/tokenwrapped', W / 2, 552);
     ctx.fillStyle = c.muted; ctx.font = '400 17px "IBM Plex Mono"';
     ctx.fillText(REPO, W / 2, 582);
     ctx.font = '400 15px "IBM Plex Mono"'; ctx.fillText('by Sconey', W / 2, 610);
@@ -788,7 +791,7 @@ a { color: var(--text); text-underline-offset: 3px; }
   // labels or model names. The page never contacts X by itself; only this button's
   // click opens it, in a new tab.
   var X_INTENT = 'https://x.com/intent/post?text=';
-  function shareText() { return 'My ' + year + ' in AI. Make yours: npx tokenwrapped ' + REPO; }
+  function shareText() { return 'My ' + year + ' in AI. Make yours: npx @sconey/tokenwrapped ' + REPO; }
   function intentUrl(text) { return X_INTENT + encodeURIComponent(text); }
   function shareNote(msg) { var el = document.getElementById('share-note'); if (el) el.textContent = msg; }
   // The share sheet is for touch devices only. On a desktop (Safari, Chrome on macOS) it
